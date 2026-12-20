@@ -21,7 +21,7 @@ signInSchema.index({ sub: 1, app: 1, at: -1 });
 export const SignIn = mongoose.model("SignIn", signInSchema);
 
 /** What is backed up. "-files" are folders, copied file by file (backups/files.ts); the rest are databases. */
-export const BACKUP_APPS = ["spendlog", "spendlog-files", "trippin", "inframe", "campfire", "bookly", "bookly-files", "identity", "panel"] as const;
+export const BACKUP_APPS = ["spendlog", "spendlog-files", "trippin", "inframe", "campfire", "bookly", "bookly-files", "offerpath", "identity", "panel"] as const;
 export type BackupApp = (typeof BACKUP_APPS)[number];
 export type BackupKind = "rolling" | "daily";
 export type DestinationKind = "local" | "gdrive";

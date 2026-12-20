@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { BackupApp } from "./api";
 
-export const APP_LABEL: Record<BackupApp, string> = { spendlog: "SpendLog", "spendlog-files": "SpendLog statements and bills", trippin: "Trippin", inframe: "InFrame", campfire: "Campfire", bookly: "Bookly", "bookly-files": "Bookly books and audio", identity: "pass-port", panel: "Admin panel" };
-const MONOGRAM: Record<BackupApp, string> = { spendlog: "S", "spendlog-files": "S", trippin: "T", inframe: "I", campfire: "C", bookly: "B", "bookly-files": "B", identity: "P", panel: "A" };
+export const APP_LABEL: Record<BackupApp, string> = { spendlog: "SpendLog", "spendlog-files": "SpendLog statements and bills", trippin: "Trippin", inframe: "InFrame", campfire: "Campfire", bookly: "Bookly", "bookly-files": "Bookly books and audio", offerpath: "OfferPath", identity: "pass-port", panel: "Admin panel" };
+const MONOGRAM: Record<BackupApp, string> = { spendlog: "S", "spendlog-files": "S", trippin: "T", inframe: "I", campfire: "C", bookly: "B", "bookly-files": "B", offerpath: "O", identity: "P", panel: "A" };
 
 /** The app's icon tile, tinted with that app's accent (theme.css `.app-<name>`). */
 export function AppMark({ app, small = false }: { app: BackupApp; small?: boolean }) {

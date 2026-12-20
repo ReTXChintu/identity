@@ -3,7 +3,7 @@
 // the page sends the browser through /admin/login again.
 
 export type AppName = "spendlog" | "trippin" | "inframe";
-export type BackupApp = AppName | "spendlog-files" | "campfire" | "bookly" | "bookly-files" | "identity" | "panel";
+export type BackupApp = AppName | "spendlog-files" | "campfire" | "bookly" | "bookly-files" | "offerpath" | "identity" | "panel";
 
 export interface Me {
   email: string;

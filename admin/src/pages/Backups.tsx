@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type BackupApp, type BackupRunRow, type BackupStatus, type BackupsView, type Migration } from "../api";
 import { ago, APP_LABEL, AppMark, Badge, Banner, ErrorNotice, fmtBytes, fmtCount, fmtDateTime, Loading, Meter, useAsync } from "../ui";
 
-const ORDER: BackupApp[] = ["spendlog", "spendlog-files", "trippin", "inframe", "campfire", "bookly", "bookly-files", "identity", "panel"];
+const ORDER: BackupApp[] = ["spendlog", "spendlog-files", "trippin", "inframe", "campfire", "bookly", "bookly-files", "offerpath", "identity", "panel"];
 
 function StatusTile({ s }: { s: BackupStatus }) {
   const lastOk = [s.lastDailyAt, s.lastRollingAt].filter(Boolean).sort().at(-1) ?? null;

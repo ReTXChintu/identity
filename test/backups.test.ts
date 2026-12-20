@@ -71,6 +71,7 @@ describe("backup policy", () => {
     assert.match(pgUrlForDump("postgresql://u:p@host/db?sslmode=verify-full&channel_binding=require"), /sslrootcert=system/);
     assert.doesNotMatch(pgUrlForDump("postgresql://u:p@host/db?sslmode=require"), /sslrootcert/);
     assert.doesNotMatch(pgUrlForDump("postgresql://u:p@host/db?sslmode=verify-full&sslrootcert=/x.crt"), /system/);
+    assert.equal(pgUrlForDump("postgresql://u:p@127.0.0.1:5433/offerpath?schema=public&connection_limit=5"), "postgresql://u:p@127.0.0.1:5433/offerpath");
   });
 
   it("encrypts and decrypts the Drive token, and reads folder links", () => {

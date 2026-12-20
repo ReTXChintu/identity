@@ -125,6 +125,7 @@ const schema = z.object({
   BACKUP_INFRAME_PG_URL: optionalString,
   BACKUP_CAMPFIRE_MONGO_URL: optionalString,
   BACKUP_BOOKLY_DB: optionalString,
+  BACKUP_OFFERPATH_PG_URL: optionalString,
   BACKUP_SPENDLOG_FILES: optionalString,
   BACKUP_BOOKLY_FILES: optionalString,
   BACKUP_SECRETS_KEY: optionalString,
@@ -321,6 +322,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
 
   if (e.BACKUP_CAMPFIRE_MONGO_URL) sources.push({ app: "campfire", kind: "mongo", url: e.BACKUP_CAMPFIRE_MONGO_URL });
   if (e.BACKUP_BOOKLY_DB) sources.push({ app: "bookly", kind: "sqlite", url: e.BACKUP_BOOKLY_DB });
+  if (e.BACKUP_OFFERPATH_PG_URL) sources.push({ app: "offerpath", kind: "postgres", url: e.BACKUP_OFFERPATH_PG_URL });
   if (e.BACKUP_PANEL_MONGO_URL) sources.push({ app: "panel", kind: "mongo", url: e.BACKUP_PANEL_MONGO_URL });
   // Last: the first copy of a large folder must not hold up the databases.
   if (e.BACKUP_SPENDLOG_FILES) sources.push({ app: "spendlog-files", kind: "files", url: e.BACKUP_SPENDLOG_FILES });

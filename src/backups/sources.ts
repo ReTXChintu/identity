@@ -111,12 +111,16 @@ export function pgDumpBinary(tool: "pg_dump" | "pg_restore" = "pg_dump"): string
   return tool;
 }
 
+/** Settings Prisma reads from an address. libpq refuses an address with a setting it doesn't know. */
+const PRISMA_ONLY = ["schema", "pgbouncer", "connection_limit", "pool_timeout", "socket_timeout", "statement_cache_size"];
+
 /**
  * libpq needs a root certificate for sslmode=verify-*; the system store does
  * (sslrootcert=system, libpq 16+), and Neon's URLs don't say so.
  */
 export function pgUrlForDump(url: string): string {
   const u = new URL(url);
+  for (const name of PRISMA_ONLY) u.searchParams.delete(name);
   const mode = u.searchParams.get("sslmode") ?? "";
   if (mode.startsWith("verify") && !u.searchParams.has("sslrootcert")) u.searchParams.set("sslrootcert", "system");
   return u.toString();
