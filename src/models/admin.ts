@@ -20,7 +20,8 @@ signInSchema.index({ app: 1, at: -1 });
 signInSchema.index({ sub: 1, app: 1, at: -1 });
 export const SignIn = mongoose.model("SignIn", signInSchema);
 
-export const BACKUP_APPS = ["spendlog", "trippin", "inframe", "identity", "panel"] as const;
+/** What is backed up. "-files" are folders, copied file by file (backups/files.ts); the rest are databases. */
+export const BACKUP_APPS = ["spendlog", "spendlog-files", "trippin", "inframe", "campfire", "bookly", "bookly-files", "identity", "panel"] as const;
 export type BackupApp = (typeof BACKUP_APPS)[number];
 export type BackupKind = "rolling" | "daily";
 export type DestinationKind = "local" | "gdrive";
@@ -37,7 +38,7 @@ const backupRunSchema = new mongoose.Schema({
   ok: { type: Boolean },
   file: { type: String },
   bytes: { type: Number },
-  /** Documents (Mongo) or archive entries (Postgres) found when verifying the dump. */
+  /** Documents (Mongo), archive entries (Postgres), rows (SQLite) or files found when verifying. */
   items: { type: Number },
   error: { type: String },
   destination: { type: String, enum: ["local", "gdrive"] },

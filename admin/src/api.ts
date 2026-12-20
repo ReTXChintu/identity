@@ -3,7 +3,7 @@
 // the page sends the browser through /admin/login again.
 
 export type AppName = "spendlog" | "trippin" | "inframe";
-export type BackupApp = AppName | "identity" | "panel";
+export type BackupApp = AppName | "spendlog-files" | "campfire" | "bookly" | "bookly-files" | "identity" | "panel";
 
 export interface Me {
   email: string;
@@ -90,7 +90,7 @@ export interface BackupsView {
   dir: string;
   enabled: boolean;
   retentionHours: { rolling: number; daily: number };
-  sources: { app: BackupApp; kind: "mongo" | "postgres" }[];
+  sources: { app: BackupApp; kind: "mongo" | "postgres" | "sqlite" | "files" }[];
   googleConfigured: boolean;
   driveRedirectUri: string;
   settings: BackupSettingsView;

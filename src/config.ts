@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import type { BackupApp } from "./models/admin.js";
 
 /**
  * Reads a .env file the same way SpendLog's server.js does: a few lines of
@@ -122,6 +123,10 @@ const schema = z.object({
   BACKUP_SPENDLOG_MONGO_URL: optionalString,
   BACKUP_TRIPPIN_MONGO_URL: optionalString,
   BACKUP_INFRAME_PG_URL: optionalString,
+  BACKUP_CAMPFIRE_MONGO_URL: optionalString,
+  BACKUP_BOOKLY_DB: optionalString,
+  BACKUP_SPENDLOG_FILES: optionalString,
+  BACKUP_BOOKLY_FILES: optionalString,
   BACKUP_SECRETS_KEY: optionalString,
   BACKUP_ENABLED: flag(true),
   BACKUP_PANEL_MONGO_URL: optionalString,
@@ -181,10 +186,11 @@ export interface PanelConfig {
   live: boolean;
 }
 
-/** One database the scheduler dumps. */
+/** One database the scheduler dumps, or a set of folders it copies. */
 export interface BackupSource {
-  app: "spendlog" | "trippin" | "inframe" | "identity" | "panel";
-  kind: "mongo" | "postgres";
+  app: BackupApp;
+  kind: "mongo" | "postgres" | "sqlite" | "files";
+  /** An address; for SQLite the file's path, and for files the folders' paths, comma-separated. */
   url: string;
 }
 
@@ -313,7 +319,12 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   if (e.BACKUP_INFRAME_PG_URL) sources.push({ app: "inframe", kind: "postgres", url: e.BACKUP_INFRAME_PG_URL });
   else warnings.push("BACKUP_INFRAME_PG_URL is not set: InFrame's database is not backed up.");
 
+  if (e.BACKUP_CAMPFIRE_MONGO_URL) sources.push({ app: "campfire", kind: "mongo", url: e.BACKUP_CAMPFIRE_MONGO_URL });
+  if (e.BACKUP_BOOKLY_DB) sources.push({ app: "bookly", kind: "sqlite", url: e.BACKUP_BOOKLY_DB });
   if (e.BACKUP_PANEL_MONGO_URL) sources.push({ app: "panel", kind: "mongo", url: e.BACKUP_PANEL_MONGO_URL });
+  // Last: the first copy of a large folder must not hold up the databases.
+  if (e.BACKUP_SPENDLOG_FILES) sources.push({ app: "spendlog-files", kind: "files", url: e.BACKUP_SPENDLOG_FILES });
+  if (e.BACKUP_BOOKLY_FILES) sources.push({ app: "bookly-files", kind: "files", url: e.BACKUP_BOOKLY_FILES });
 
   if (Boolean(e.PANEL_URL) !== Boolean(e.PANEL_CLIENT_SECRET)) throw new ConfigError("Set both PANEL_URL and PANEL_CLIENT_SECRET, or neither.");
   let panel: PanelConfig | null = null;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type BackupApp, type BackupRunRow, type BackupStatus, type BackupsView, type Migration } from "../api";
 import { ago, APP_LABEL, AppMark, Badge, Banner, ErrorNotice, fmtBytes, fmtCount, fmtDateTime, Loading, Meter, useAsync } from "../ui";
 
-const ORDER: BackupApp[] = ["spendlog", "trippin", "inframe", "identity", "panel"];
+const ORDER: BackupApp[] = ["spendlog", "spendlog-files", "trippin", "inframe", "campfire", "bookly", "bookly-files", "identity", "panel"];
 
 function StatusTile({ s }: { s: BackupStatus }) {
   const lastOk = [s.lastDailyAt, s.lastRollingAt].filter(Boolean).sort().at(-1) ?? null;
@@ -349,7 +349,7 @@ export function BackupsPage() {
           </div>
           <dl className="kv">
             <dt>Sources</dt>
-            <dd>{data.sources.map((s) => `${APP_LABEL[s.app]} (${s.kind === "mongo" ? "MongoDB" : "Postgres"})`).join(", ")}</dd>
+            <dd>{data.sources.map((s) => `${APP_LABEL[s.app]} (${{ mongo: "MongoDB", postgres: "Postgres", sqlite: "SQLite", files: "files" }[s.kind]})`).join(", ")}</dd>
             <dt>Folder</dt>
             <dd>
               <span className="code">{data.dir}</span>

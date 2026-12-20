@@ -217,6 +217,37 @@ describe("backup runner", () => {
     assert.deepEqual((await fs.promises.readdir(old)).sort(), [fresh, "keep-me.txt", backupFileName("spendlog", currentSlot(now), "jsonl.gz")].sort());
   });
 
+  it("copies folders of files, and to Drive only what it lacks", async () => {
+    const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), "identity-statements-"));
+    const old = new Date(Date.now() - 60 * 60_000);
+    const write = async (name: string, body: string) => {
+      await fs.promises.writeFile(path.join(folder, name), body);
+      await fs.promises.utimes(path.join(folder, name), old, old);
+    };
+    await write("a.enc", "one");
+    await write("b.enc", "two!");
+    const filesOnly: RunnerDeps = { ...deps, backups: { ...deps.backups, sources: [{ app: "spendlog-files", kind: "files", url: folder }] } };
+    const at = (minute: number) => ({ ...currentSlot(new Date()), id: `try-${minute}` });
+    await runPass(filesOnly, at(0), "schedule");
+    assert.deepEqual(drive.paths(), [], "Drive isn't chosen yet");
+
+    await BackupSettings.create({ _id: SETTINGS_ID, destination: "gdrive", drive: { folderId: "root", refreshTokenEnc: encryptSecret(deps.backups.secretsKey, "refresh") } });
+    await runPass(filesOnly, at(1), "schedule");
+    const name = (file: string) => `Backups/spendlog-files/files/${encodeURIComponent(`${path.basename(folder)}/${file}`)}`;
+    assert.deepEqual(drive.paths(), [name("a.enc"), name("b.enc")], "it catches up");
+    await write("c.enc", "three");
+    drive.calls = [];
+    await runPass(filesOnly, at(2), "schedule");
+    assert.equal(drive.calls.length, 1, "only the new one");
+    const run = await BackupRun.findOne({ slot: "try-2" }).lean();
+    assert.deepEqual([run?.ok, run?.uploaded, run?.items, run?.bytes, run?.file], [true, true, 3, 12, "spendlog-files/files"]);
+
+    await fs.promises.rm(folder, { recursive: true });
+    const result = await runPass(filesOnly, at(3), "schedule");
+    assert.equal(result.failed, 1);
+    assert.equal(drive.paths().length, 3, "a folder that went away takes nothing with it");
+  });
+
   it("the real Mongo dumper writes every document in canonical Extended JSON and reads it back", async () => {
     const db = mongoose.connection.db!;
     const id = new mongoose.Types.ObjectId();

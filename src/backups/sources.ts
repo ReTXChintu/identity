@@ -12,7 +12,9 @@ import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
+import { backup, DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 import mongoose from "mongoose";
@@ -22,11 +24,11 @@ const execFileAsync = promisify(execFile);
 
 export interface DumpResult {
   bytes: number;
-  /** Documents (Mongo) or archive entries (Postgres). */
+  /** Documents (Mongo), archive entries (Postgres) or rows (SQLite). */
   items: number;
 }
 
-export const EXT: Record<BackupSource["kind"], string> = { mongo: "jsonl.gz", postgres: "dump" };
+export const EXT: Record<Exclude<BackupSource["kind"], "files">, string> = { mongo: "jsonl.gz", postgres: "dump", sqlite: "sqlite.gz" };
 
 /** Writes to <file>.part and renames on success, so a half-written dump never looks finished. */
 async function finished(partFile: string, file: string): Promise<number> {
@@ -143,10 +145,55 @@ export async function verifyPostgresDump(file: string): Promise<number> {
   return entries;
 }
 
+/**
+ * A snapshot through SQLite's own backup, so one taken while the app writes is
+ * still whole: a plain copy of the file would miss what is in its -wal. The
+ * folder may be mounted read-only.
+ */
+export async function dumpSqlite(dbFile: string, file: string): Promise<DumpResult> {
+  const snapshot = `${file}.db.part`;
+  const part = `${file}.part`;
+  const clean = () => Promise.all(["", "-wal", "-shm", "-journal"].map((end) => fs.promises.rm(`${snapshot}${end}`, { force: true })));
+  await clean();
+  try {
+    // With no -wal beside it nothing has the database open, and SQLite couldn't
+    // make the files it wants in a read-only folder: "immutable" does without.
+    const address = pathToFileURL(path.resolve(dbFile));
+    if (!fs.existsSync(`${dbFile}-wal`)) address.searchParams.set("immutable", "1");
+    const db = new DatabaseSync(address, { readOnly: true });
+    try {
+      await backup(db, snapshot);
+    } finally {
+      db.close();
+    }
+    const items = verifySqlite(snapshot);
+    await pipeline(fs.createReadStream(snapshot), zlib.createGzip({ level: 6 }), fs.createWriteStream(part, { mode: 0o600 }));
+    return { bytes: await finished(part, file), items };
+  } finally {
+    await clean();
+  }
+}
+
+/** SQLite's own check of every page; returns the number of rows. */
+export function verifySqlite(file: string): number {
+  const db = new DatabaseSync(file);
+  try {
+    const answer = (db.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check;
+    if (answer !== "ok") throw new Error(`the snapshot is damaged: ${answer.slice(0, 200)}`);
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[];
+    if (tables.length === 0) throw new Error("the snapshot has no tables");
+    return tables.reduce((n, t) => n + Number((db.prepare(`SELECT count(*) AS n FROM "${t.name.replaceAll('"', '""')}"`).get() as { n: number }).n), 0);
+  } finally {
+    db.close();
+  }
+}
+
 export async function dumpSource(source: BackupSource, file: string): Promise<DumpResult> {
   await fs.promises.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   try {
-    return source.kind === "mongo" ? await dumpMongo(source.url, file) : await dumpPostgres(source.url, file);
+    if (source.kind === "mongo") return await dumpMongo(source.url, file);
+    if (source.kind === "sqlite") return await dumpSqlite(source.url, file);
+    return await dumpPostgres(source.url, file);
   } catch (err) {
     // A failed dump leaves its half-written (often empty: pg_dump creates the file before
     // it connects) .part behind; every failed slot would add another.

@@ -7,10 +7,11 @@ import type { BackupConfig } from "../config.js";
 import { BackupSettings, type DestinationKind } from "../models/admin.js";
 import { decryptSecret } from "./crypto.js";
 import { DriveClient, FOLDER_MIME, type DriveApi, type DriveCredentials, type DriveFile } from "./drive.js";
+import { isMirrored } from "./files.js";
 import { parseBackupName } from "./policy.js";
 
 export interface StoredFile {
-  /** "<app>/<kind>/<file>" */
+  /** "<app>/<rolling|daily|files>/<file>" */
   relPath: string;
   size: number;
 }
@@ -27,6 +28,13 @@ export interface Destination {
   test(): Promise<string>;
 }
 
+/** True for a name this server would have put in that folder. */
+function isOurs(app: string, kind: string, name: string): boolean {
+  if (kind === "files") return app.endsWith("-files") && isMirrored(name);
+  const parsed = parseBackupName(name);
+  return parsed !== null && parsed.app === app && parsed.kind === kind;
+}
+
 /** The local backup directory as a listing: only files named like ours. */
 export async function listLocal(dir: string): Promise<StoredFile[]> {
   const out: StoredFile[] = [];
@@ -37,7 +45,7 @@ export async function listLocal(dir: string): Promise<StoredFile[]> {
     return out;
   }
   for (const app of apps) {
-    for (const kind of ["rolling", "daily"]) {
+    for (const kind of ["rolling", "daily", "files"]) {
       const folder = path.join(dir, app, kind);
       let names: string[] = [];
       try {
@@ -46,8 +54,7 @@ export async function listLocal(dir: string): Promise<StoredFile[]> {
         continue;
       }
       for (const name of names) {
-        const parsed = parseBackupName(name);
-        if (!parsed || parsed.app !== app || parsed.kind !== kind) continue;
+        if (!isOurs(app, kind, name)) continue;
         const stat = await fs.promises.stat(path.join(folder, name)).catch(() => null);
         if (stat?.isFile()) out.push({ relPath: `${app}/${kind}/${name}`, size: stat.size });
       }
@@ -150,8 +157,7 @@ export class DriveDestination implements Destination {
         this.folders.set(`${app.id}/${kind.name}`, kind.id);
         for (const file of await this.list1(kind.id, true)) {
           if (file.mimeType === FOLDER_MIME) continue;
-          const parsed = parseBackupName(file.name);
-          if (parsed && parsed.app === app.name && parsed.kind === kind.name) {
+          if (isOurs(app.name, kind.name, file.name)) {
             out.push({ relPath: `${app.name}/${kind.name}/${file.name}`, size: file.size });
           }
         }

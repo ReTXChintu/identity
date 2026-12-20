@@ -6,6 +6,7 @@ import path from "node:path";
 import type { BackupSource } from "../config.js";
 import { BackupLock, BackupRun } from "../models/admin.js";
 import { type Destination, DestinationNotReady, type DestinationDeps, LocalDestination, listLocal, resolveDestination } from "./destination.js";
+import { mirrorFiles } from "./files.js";
 import { backupFileName, backupRelPath, expiredNames, type Slot } from "./policy.js";
 import { dumpSource, EXT } from "./sources.js";
 
@@ -61,6 +62,24 @@ export async function sourcesLeftFor(sources: BackupSource[], slotId: string): P
   return sources.filter((s) => !done.has(s.app));
 }
 
+/**
+ * Copies a folder's files and then whatever the destination lacks, so one that
+ * was away for a while catches up by itself.
+ */
+async function runFiles(deps: RunnerDeps, source: BackupSource, destination: Destination | null, at: Date) {
+  const relDir = `${source.app}/files`;
+  const result = await mirrorFiles(source.url, path.join(deps.backups.dir, relDir), at);
+  const send = async () => {
+    if (!destination || destination.kind === "local") return;
+    for (const name of result.expired) await destination.remove(`${relDir}/${name}`);
+    const there = new Map((await destination.list()).map((f) => [f.relPath, f.size]));
+    for (const file of await listLocal(deps.backups.dir)) {
+      if (file.relPath.startsWith(`${relDir}/`) && there.get(file.relPath) !== file.size) await destination.put(path.join(deps.backups.dir, file.relPath), file.relPath);
+    }
+  };
+  return { relDir, result, send };
+}
+
 /** Deletes expired dumps locally and at the destination; returns how many went. */
 export async function prune(deps: RunnerDeps, destination: Destination | null): Promise<number> {
   const now = (deps.now ?? (() => new Date()))();
@@ -94,17 +113,25 @@ export async function runPass(deps: RunnerDeps, slot: Slot, trigger: "schedule" 
 
   const sources = only ?? deps.backups.sources;
   for (const source of sources) {
-    const fileName = backupFileName(source.app, slot, EXT[source.kind]);
-    const relPath = backupRelPath(source.app, slot.kind, fileName);
+    const relPath = source.kind === "files" ? `${source.app}/files` : backupRelPath(source.app, slot.kind, backupFileName(source.app, slot, EXT[source.kind]));
     const file = path.join(deps.backups.dir, relPath);
+    let send = async () => destination?.put(file, relPath);
     const run = await BackupRun.create({ app: source.app, kind: slot.kind, slot: slot.id, trigger, startedAt: now(), file: relPath });
     try {
-      const dumped = await dump(source, file);
+      if (source.kind === "files") {
+        const files = await runFiles(deps, source, destination, now());
+        send = files.send;
+        run.bytes = files.result.bytes;
+        run.items = files.result.files;
+        log(`${source.app} ${slot.id}: ${files.result.files} files held, ${files.result.copied} new, ${files.result.expired.length} expired`);
+      } else {
+        const dumped = await dump(source, file);
+        run.bytes = dumped.bytes;
+        run.items = dumped.items;
+        log(`${source.app} ${slot.kind} ${slot.id}: ${dumped.items} items, ${dumped.bytes} bytes`);
+      }
       run.ok = true;
-      run.bytes = dumped.bytes;
-      run.items = dumped.items;
       result.ok += 1;
-      log(`${source.app} ${slot.kind} ${slot.id}: ${dumped.items} items, ${dumped.bytes} bytes`);
     } catch (err) {
       run.ok = false;
       run.error = String((err as Error).message ?? err).slice(0, 1000);
@@ -115,7 +142,7 @@ export async function runPass(deps: RunnerDeps, slot: Slot, trigger: "schedule" 
       run.destination = destination?.kind ?? "gdrive";
       if (destination) {
         try {
-          await destination.put(file, relPath);
+          await send();
           run.uploaded = true;
         } catch (err) {
           run.uploaded = false;

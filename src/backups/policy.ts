@@ -7,7 +7,7 @@
 // A slot is named by its IST wall time ("2026-10-22T15:30+05:30"), which is
 // also the timestamp in the file name, so a listing of files says when each
 // was taken and what kind it is without opening anything.
-import type { BackupApp, BackupKind } from "../models/admin.js";
+import { BACKUP_APPS, type BackupApp, type BackupKind } from "../models/admin.js";
 
 export const IST_OFFSET_MS = 5.5 * 60 * 60_000;
 export const SLOT_MS = 30 * 60_000;
@@ -59,9 +59,11 @@ export interface ParsedBackupName {
   ext: string;
 }
 
+const NAME = new RegExp(`^(${BACKUP_APPS.join("|")})__(rolling|daily)__(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2})-(\\d{2})\\+0530\\.([a-z0-9.]+)$`);
+
 /** The reverse of backupFileName; null for anything that isn't ours. */
 export function parseBackupName(name: string): ParsedBackupName | null {
-  const m = name.match(/^(spendlog|trippin|inframe|identity|panel)__(rolling|daily)__(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})\+0530\.([a-z0-9.]+)$/);
+  const m = name.match(NAME);
   if (!m) return null;
   const [, app, kind, y, mo, d, h, mi, ext] = m;
   const takenAt = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi)) - IST_OFFSET_MS);
