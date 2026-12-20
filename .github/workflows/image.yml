@@ -83,7 +83,7 @@ jobs:
           grep -o '<title>[^<]*</title>' signin.html
           grep -qi 'password' signin.html
           # Both kinds of backup, the way the schedule makes them.
-          docker exec pass-port node dist/cli.js backup
+          docker exec pass-port node dist/cli.js backup now
           sudo find data/backups -type f | tee files.txt
           grep -q 'backups/identity/' files.txt && grep -q 'backups/inframe/' files.txt
           [ "$(docker inspect pass-port --format '{{.State.Running}} {{.RestartCount}}')" = "true 0" ]
