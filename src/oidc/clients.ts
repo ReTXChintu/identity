@@ -7,6 +7,9 @@ import type { AppConfig, AppName } from "../config.js";
 /** The client the /account page signs in with. Internal; not for apps. */
 export const ACCOUNT_CLIENT_ID = "identity-account";
 
+/** The admin panel (a separate program on this server). Internal; not for apps. */
+export const PANEL_CLIENT_ID = "pass-port-admin";
+
 export interface Branding {
   /** Human name shown on the sign-in page ("SpendLog is asking..."). */
   name: string;
@@ -24,6 +27,8 @@ const APP_BRANDING: Record<AppName, Branding> = {
 
 const ACCOUNT_BRANDING: Branding = { name: "your account", className: "app-account", monogram: "A" };
 
+const PANEL_BRANDING: Branding = { name: "the admin panel", className: "app-account", monogram: "P" };
+
 export const APP_NAMES: AppName[] = ["spendlog", "trippin", "inframe"];
 
 /** Maps a client_id to the app it belongs to, or null for unknown ones. */
@@ -35,6 +40,7 @@ export function appForClient(clientId: string | undefined): AppName | null {
 
 export function brandingFor(clientId: string | undefined): Branding | null {
   if (clientId === ACCOUNT_CLIENT_ID) return ACCOUNT_BRANDING;
+  if (clientId === PANEL_CLIENT_ID) return PANEL_BRANDING;
   const app = appForClient(clientId);
   return app ? APP_BRANDING[app] : null;
 }
@@ -53,7 +59,7 @@ export function isMobileClient(clientId: string): boolean {
  * function so the rule lives in one place if third parties ever appear.
  */
 export function isFirstParty(clientId: string): boolean {
-  return clientId === ACCOUNT_CLIENT_ID || appForClient(clientId) !== null;
+  return clientId === ACCOUNT_CLIENT_ID || clientId === PANEL_CLIENT_ID || appForClient(clientId) !== null;
 }
 
 /** "io.github.retxchintu.spendlog:/oauth2redirect" -> "io.github.retxchintu.spendlog" */
@@ -98,6 +104,22 @@ export function buildClients(config: AppConfig): ClientMetadata[] {
       token_endpoint_auth_method: "none",
       redirect_uris: [settings.mobileRedirectUri],
       post_logout_redirect_uris: [...new Set(mobileLogout)],
+    });
+  }
+
+  if (config.panel) {
+    clients.push({
+      client_id: PANEL_CLIENT_ID,
+      client_name: "Admin panel",
+      client_secret: config.panel.clientSecret,
+      application_type: "web",
+      token_endpoint_auth_method: "client_secret_basic",
+      // No refresh tokens: the panel only asks who is signing in.
+      grant_types: ["authorization_code"],
+      response_types: ["code"],
+      id_token_signed_response_alg: "RS256",
+      redirect_uris: [`${config.panel.url}/auth/callback`],
+      post_logout_redirect_uris: [config.panel.url],
     });
   }
 

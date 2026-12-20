@@ -8,7 +8,7 @@ import type { AppContext } from "../context.js";
 import { EmailCode, GoogleState, PasswordReset } from "../models/tokens.js";
 import { findUserById, normalizeEmail, User } from "../models/user.js";
 import { oidcCollection } from "../oidc/adapter.js";
-import { ACCOUNT_CLIENT_ID, brandingFor, type Branding } from "../oidc/clients.js";
+import { ACCOUNT_CLIENT_ID, brandingFor, PANEL_CLIENT_ID, type Branding } from "../oidc/clients.js";
 import { revokeAllForUser } from "../oidc/revoke.js";
 import { csrfToken, csrfValid, nonceOf } from "../security.js";
 import { GOOGLE_CALLBACK_PATH, newGoogleStart } from "../services/google.js";
@@ -47,7 +47,7 @@ export function accountRoutes(ctx: AppContext): Router {
     const apps: Branding[] = [];
     for (const id of clientIds) {
       const branding = brandingFor(id);
-      if (!branding || id === ACCOUNT_CLIENT_ID || seen.has(branding.name)) continue;
+      if (!branding || id === ACCOUNT_CLIENT_ID || id === PANEL_CLIENT_ID || seen.has(branding.name)) continue;
       seen.add(branding.name);
       apps.push(branding);
     }

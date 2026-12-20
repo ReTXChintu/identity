@@ -61,7 +61,7 @@ export interface ParsedBackupName {
 
 /** The reverse of backupFileName; null for anything that isn't ours. */
 export function parseBackupName(name: string): ParsedBackupName | null {
-  const m = name.match(/^(spendlog|trippin|inframe|identity)__(rolling|daily)__(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})\+0530\.([a-z0-9.]+)$/);
+  const m = name.match(/^(spendlog|trippin|inframe|identity|panel)__(rolling|daily)__(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})\+0530\.([a-z0-9.]+)$/);
   if (!m) return null;
   const [, app, kind, y, mo, d, h, mi, ext] = m;
   const takenAt = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi)) - IST_OFFSET_MS);

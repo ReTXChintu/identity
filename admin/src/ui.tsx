@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { BackupApp } from "./api";
 
-export const APP_LABEL: Record<BackupApp, string> = { spendlog: "SpendLog", trippin: "Trippin", inframe: "InFrame", identity: "pass-port" };
-const MONOGRAM: Record<BackupApp, string> = { spendlog: "S", trippin: "T", inframe: "I", identity: "P" };
+export const APP_LABEL: Record<BackupApp, string> = { spendlog: "SpendLog", trippin: "Trippin", inframe: "InFrame", identity: "pass-port", panel: "Admin panel" };
+const MONOGRAM: Record<BackupApp, string> = { spendlog: "S", trippin: "T", inframe: "I", identity: "P", panel: "A" };
 
 /** The app's icon tile, tinted with that app's accent (theme.css `.app-<name>`). */
 export function AppMark({ app, small = false }: { app: BackupApp; small?: boolean }) {
   return (
-    <span className={`icon-tile ${small ? "icon-tile--sm" : ""} ${app === "identity" ? "" : `app-${app}`}`} aria-hidden="true">
+    <span className={`icon-tile ${small ? "icon-tile--sm" : ""} ${app === "identity" || app === "panel" ? "" : `app-${app}`}`} aria-hidden="true">
       <svg width={small ? 18 : 20} height={small ? 18 : 20} viewBox="0 0 20 20">
         <text x="10" y="14.5" textAnchor="middle" fontSize="13" fontWeight="700" fill="currentColor" fontFamily="inherit">
           {MONOGRAM[app]}

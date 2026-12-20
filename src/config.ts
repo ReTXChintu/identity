@@ -124,6 +124,12 @@ const schema = z.object({
   BACKUP_INFRAME_PG_URL: optionalString,
   BACKUP_SECRETS_KEY: optionalString,
   BACKUP_ENABLED: flag(true),
+  BACKUP_PANEL_MONGO_URL: optionalString,
+
+  // The admin panel: a separate program on this server that signs in here.
+  PANEL_URL: optionalString,
+  PANEL_CLIENT_SECRET: optionalString,
+  PANEL_LIVE: flag(false),
 });
 
 export type AppName = "spendlog" | "trippin" | "inframe";
@@ -160,13 +166,24 @@ export interface AppConfig {
   /** Lower-cased emails allowed into /admin. */
   adminEmails: string[];
   backups: BackupConfig;
+  panel: PanelConfig | null;
   /** Problems worth printing at startup that don't stop the server. */
   warnings: string[];
 }
 
+export interface PanelConfig {
+  /** Where the panel opens, e.g. https://pass-port.duckdns.org:50012 */
+  url: string;
+  clientSecret: string;
+  /** What the panel's own server shows /admin/api. Made from the secret, so there is one thing to set. */
+  apiToken: string;
+  /** True once /admin should send people to the panel instead of the page here. */
+  live: boolean;
+}
+
 /** One database the scheduler dumps. */
 export interface BackupSource {
-  app: "spendlog" | "trippin" | "inframe" | "identity";
+  app: "spendlog" | "trippin" | "inframe" | "identity" | "panel";
   kind: "mongo" | "postgres";
   url: string;
 }
@@ -296,6 +313,23 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   if (e.BACKUP_INFRAME_PG_URL) sources.push({ app: "inframe", kind: "postgres", url: e.BACKUP_INFRAME_PG_URL });
   else warnings.push("BACKUP_INFRAME_PG_URL is not set: InFrame's database is not backed up.");
 
+  if (e.BACKUP_PANEL_MONGO_URL) sources.push({ app: "panel", kind: "mongo", url: e.BACKUP_PANEL_MONGO_URL });
+
+  if (Boolean(e.PANEL_URL) !== Boolean(e.PANEL_CLIENT_SECRET)) throw new ConfigError("Set both PANEL_URL and PANEL_CLIENT_SECRET, or neither.");
+  let panel: PanelConfig | null = null;
+  if (e.PANEL_URL && e.PANEL_CLIENT_SECRET) {
+    if (e.PANEL_CLIENT_SECRET.length < 32) throw new ConfigError("PANEL_CLIENT_SECRET must be at least 32 characters.");
+    const url = URL.parse(e.PANEL_URL);
+    if (!url || (url.protocol !== "https:" && production)) throw new ConfigError("PANEL_URL must be a full https address.");
+    if (!e.BACKUP_PANEL_MONGO_URL) warnings.push("BACKUP_PANEL_MONGO_URL is not set: the admin panel's database is not backed up.");
+    panel = {
+      url: url.origin,
+      clientSecret: e.PANEL_CLIENT_SECRET,
+      apiToken: crypto.createHmac("sha256", e.PANEL_CLIENT_SECRET).update("panel-api").digest("base64url"),
+      live: e.PANEL_LIVE,
+    };
+  }
+
   // The Drive refresh token is encrypted with its own key when one is given;
   // otherwise with one derived from the cookie keys, so rotating COOKIE_KEYS
   // (dropping the oldest) means reconnecting Drive once.
@@ -323,6 +357,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     mailFrom: e.MAIL_FROM,
     adminEmails: e.ADMIN_EMAILS,
     backups: { enabled: e.BACKUP_ENABLED, dir: e.BACKUP_DIR, sources, secretsKey },
+    panel,
     warnings,
   };
 }

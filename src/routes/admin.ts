@@ -17,7 +17,7 @@ import { isExpired, manualSlot, RETENTION_MS } from "../backups/policy.js";
 import { runPass, type RunnerDeps, withBackupLock } from "../backups/runner.js";
 import type { AppContext } from "../context.js";
 import { BACKUP_APPS, BackupRun, BackupSettings, DriveState, type BackupApp } from "../models/admin.js";
-import { findUserById, type UserDoc } from "../models/user.js";
+import { findUserById, normalizeEmail, User, type UserDoc } from "../models/user.js";
 import { ACCOUNT_CLIENT_ID } from "../oidc/clients.js";
 import { csrfToken, csrfValid, nonceOf } from "../security.js";
 import { FONT_CSS_ORIGIN, FONT_FILE_ORIGIN, STYLESHEET } from "../views/theme.js";
@@ -31,6 +31,7 @@ export interface AdminDeps {
 }
 
 const DRIVE_STATE_TTL_MS = 10 * 60_000;
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
 /** CSP for the SPA: same-origin bundles, the fonts, and fetch to this origin. */
 function spaSecurityHeaders(res: Response): void {
@@ -55,10 +56,31 @@ export function adminRoutes(ctx: AppContext, deps: AdminDeps): Router {
   const isAdmin = (user: UserDoc) => ctx.config.adminEmails.includes(user.email.toLowerCase());
   const csrfFor = (session: Session) => csrfToken(ctx.secret, `admin:${session.uid}`);
 
-  type Admin = { session: Session; user: UserDoc };
+  /** `session` is null for the admin panel's server, which has no browser session here. */
+  type Admin = { session: Session | null; user: UserDoc };
+
+  /**
+   * The admin panel asking on behalf of its signed-in owner. It has to be on
+   * this machine, hold the token, and name somebody on this server's own
+   * admin list: the panel can't let in anyone this server wouldn't.
+   */
+  async function fromPanel(req: Request): Promise<Admin | null> {
+    const { panel } = ctx.config;
+    const given = /^Bearer (\S+)$/.exec(req.get("authorization") ?? "")?.[1];
+    if (!panel || !given || !LOOPBACK.has(req.socket.remoteAddress ?? "")) return null;
+    const hash = (value: string) => crypto.createHash("sha256").update(value).digest();
+    if (!crypto.timingSafeEqual(hash(given), hash(panel.apiToken))) return null;
+    const user = await User.findOne({ email: normalizeEmail(req.get("x-panel-user") ?? "") });
+    return user && user.emailVerified && isAdmin(user) ? { session: null, user } : null;
+  }
 
   /** The signed-in admin, or null after answering the request itself. */
   async function admin(req: Request, res: Response, how: "api" | "page"): Promise<Admin | null> {
+    if (how === "api" && req.get("authorization")) {
+      const who = await fromPanel(req);
+      if (!who) res.status(401).json({ error: "signed_out" });
+      return who;
+    }
     const session = await currentSession(ctx, req, res);
     const user = session ? await findUserById(String(session.accountId)) : null;
     if (!session || !user) {
@@ -87,6 +109,8 @@ export function adminRoutes(ctx: AppContext, deps: AdminDeps): Router {
   async function mutating(req: Request, res: Response): Promise<Admin | null> {
     const who = await admin(req, res, "api");
     if (!who) return null;
+    // No browser sends the panel's token by itself, so there is nothing to forge.
+    if (!who.session) return who;
     const site = req.get("sec-fetch-site");
     if (site && site !== "same-origin" && site !== "none") {
       res.status(403).json({ error: "cross_site" });
@@ -139,7 +163,7 @@ export function adminRoutes(ctx: AppContext, deps: AdminDeps): Router {
   router.get("/admin/api/me", async (req, res) => {
     const who = await admin(req, res, "api");
     if (!who) return;
-    res.json({ email: who.user.email, name: who.user.name, csrf: csrfFor(who.session), issuer: ctx.config.issuer });
+    res.json({ email: who.user.email, name: who.user.name, csrf: who.session ? csrfFor(who.session) : null, issuer: ctx.config.issuer });
   });
 
   router.get("/admin/api/overview", async (req, res) => {
@@ -363,6 +387,12 @@ export function adminRoutes(ctx: AppContext, deps: AdminDeps): Router {
 
   router.get(["/admin", "/admin/*splat"], async (req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith("/admin/api/")) return next();
+    // The query goes along: it says how connecting Google Drive went.
+    if (ctx.config.panel?.live) {
+      const query = req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "";
+      const page = /^\/admin\/(users|backups)\/?$/.exec(req.path)?.[1] ?? "";
+      return res.redirect(303, `${ctx.config.panel.url}/${page}${query}`);
+    }
     const who = await admin(req, res, "page");
     if (!who) return;
     let html: string;

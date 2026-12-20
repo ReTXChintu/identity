@@ -20,7 +20,7 @@ signInSchema.index({ app: 1, at: -1 });
 signInSchema.index({ sub: 1, app: 1, at: -1 });
 export const SignIn = mongoose.model("SignIn", signInSchema);
 
-export const BACKUP_APPS = ["spendlog", "trippin", "inframe", "identity"] as const;
+export const BACKUP_APPS = ["spendlog", "trippin", "inframe", "identity", "panel"] as const;
 export type BackupApp = (typeof BACKUP_APPS)[number];
 export type BackupKind = "rolling" | "daily";
 export type DestinationKind = "local" | "gdrive";
