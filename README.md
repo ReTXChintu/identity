@@ -197,6 +197,14 @@ Use discovery and a standard OIDC library rather than hard-coding endpoints.
 
 ---
 
+## As a container
+
+`.github/workflows/image.yml` tests and builds an image for each `v*` tag (or by hand, for a commit) and keeps it at `ghcr.io/retxchintu/identity`. Put a version live from the pass-port admin panel: port 50011, page to check `/health`, the settings of `.env.example`.
+
+`/data/backups` holds the suite backups. The image has PostgreSQL 18's `pg_dump`; raise it in the `Dockerfile` before the databases move to a newer major. The admin CLI is `docker exec -it <container> node dist/cli.js list`.
+
+If sign-in itself is broken, the panel can't be signed in to either. Then start the previous image by hand, or use a panel session that is still open.
+
 ## Deployment
 
 The server is reached directly at `https://pass-port.duckdns.org:50011`. Nothing sits in front of it, because ports 80 and 443 belong to another service.
