@@ -79,7 +79,9 @@ jobs:
           [ "$(curl -fsSk "$site/jwks" | jq -r '.keys[0].kid')" = "$(jq -r '.keys[0].kid' jwks.json)" ]
           curl -fsSk "$site/jwks" | jq -e '.keys[0] | has("d") | not'
           # An app sending somebody to sign in gets the sign-in page.
-          curl -fsSkL -c jar -b jar "$site/auth?client_id=spendlog-web&response_type=code&scope=openid&redirect_uri=https%3A%2F%2Flocalhost%3A50002%2Fcallback&state=s&nonce=n&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256" | grep -qi 'password'
+          curl -fsSkL -c jar -b jar "$site/auth?client_id=spendlog-web&response_type=code&scope=openid&redirect_uri=https%3A%2F%2Flocalhost%3A50002%2Fcallback&state=s&nonce=n&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256" -o signin.html
+          grep -o '<title>[^<]*</title>' signin.html
+          grep -qi 'password' signin.html
           # Both kinds of backup, the way the schedule makes them.
           docker exec pass-port node dist/cli.js backup
           sudo find data/backups -type f | tee files.txt
